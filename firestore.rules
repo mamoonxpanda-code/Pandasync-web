@@ -1,0 +1,401 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'razamamoon13@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSitePublic() {
+      return exists(/databases/$(database)/documents/config/platform) &&
+        get(/databases/$(database)/documents/config/platform).data.sitePrivateMode == false;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidResourceCategory(cat) {
+      return cat in ['notes', 'pyqs', 'practical-files', 'assignments', 'study-materials', 'important-questions'];
+    }
+
+    function isValidResource(data) {
+      return data.keys().hasAll([
+        'title', 'slug', 'subject', 'semester', 'category', 'description',
+        'fileName', 'fileSize', 'fileUrl', 'storagePath', 'published',
+        'downloadCount', 'uploadedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'slug', 'subject', 'semester', 'category', 'description',
+        'fileName', 'fileSize', 'fileUrl', 'storagePath', 'published',
+        'downloadCount', 'uploadedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+      data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 180 && data.slug.matches('^[a-z0-9-]+$') &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 100 &&
+      data.semester is int && data.semester >= 1 && data.semester <= 8 &&
+      data.category is string && isValidResourceCategory(data.category) &&
+      data.description is string && data.description.size() <= 1200 &&
+      data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+      data.fileSize is int && data.fileSize >= 0 && data.fileSize <= 52428800 &&
+      data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 500 &&
+      data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 300 &&
+      data.published is bool &&
+      data.downloadCount is int && data.downloadCount >= 0 && data.downloadCount <= 100000000 &&
+      data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidNoteRequest(data) {
+      return data.keys().hasAll([
+        'studentName', 'subject', 'semester', 'topic', 'message',
+        'status', 'requesterUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'studentName', 'subject', 'semester', 'topic', 'message',
+        'status', 'requesterUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.studentName is string && data.studentName.size() <= 80 &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+      data.semester is int && data.semester >= 1 && data.semester <= 8 &&
+      data.topic is string && data.topic.size() >= 3 && data.topic.size() <= 200 &&
+      data.message is string && data.message.size() <= 1000 &&
+      data.status is string && data.status in ['pending', 'fulfilled', 'dismissed'] &&
+      data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['dailyAiLimit', 'geminiModel', 'aiEnabled', 'sitePrivateMode', 'updatedAt']) &&
+      data.keys().hasOnly(['dailyAiLimit', 'geminiModel', 'aiEnabled', 'sitePrivateMode', 'updatedAt']) &&
+      data.dailyAiLimit is int && data.dailyAiLimit >= 1 && data.dailyAiLimit <= 500 &&
+      data.geminiModel is string && data.geminiModel in ['auto', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] &&
+      data.aiEnabled is bool &&
+      data.sitePrivateMode is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'createdAt']) &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'photoURL',
+        'preferredLanguage', 'preferredSemester', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'photoURL',
+        'preferredLanguage', 'preferredSemester', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.email is string && data.email.size() <= 160 &&
+      data.photoURL is string && data.photoURL.size() <= 500 &&
+      data.preferredLanguage is string && data.preferredLanguage in ['english', 'hinglish'] &&
+      data.preferredSemester is int && data.preferredSemester >= 1 && data.preferredSemester <= 8 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAiTool(tool) {
+      return tool in [
+        'pdf-summarizer', 'chat-pdf', 'notes-maker', 'quiz-generator',
+        'flashcards', 'study-tutor', 'answer-writer', 'important-questions',
+        'revision-mode', 'translator', 'doubt-solver'
+      ];
+    }
+
+    function isValidAiHistory(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'tool', 'title', 'prompt', 'response',
+        'resourceId', 'resourceTitle', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'tool', 'title', 'prompt', 'response',
+        'resourceId', 'resourceTitle', 'createdAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+      data.tool is string && isValidAiTool(data.tool) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+      data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 4000 &&
+      data.response is string && data.response.size() >= 1 && data.response.size() <= 40000 &&
+      data.resourceId is string && data.resourceId.size() <= 128 &&
+      data.resourceTitle is string && data.resourceTitle.size() <= 160 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidFlashcardDeck(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'title', 'topic', 'cards', 'masteredCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'title', 'topic', 'cards', 'masteredCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+      data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160 &&
+      data.cards is list && data.cards.size() >= 1 && data.cards.size() <= 30 &&
+      data.cards[0] is map &&
+      data.cards[0].keys().hasAll(['question', 'answer']) &&
+      data.cards[0].keys().hasOnly(['question', 'answer']) &&
+      data.cards[0].question is string && data.cards[0].question.size() >= 1 && data.cards[0].question.size() <= 500 &&
+      data.cards[0].answer is string && data.cards[0].answer.size() >= 1 && data.cards[0].answer.size() <= 1500 &&
+      data.masteredCount is int && data.masteredCount >= 0 && data.masteredCount <= data.cards.size() &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAiUsage(data, userId, dateKey) {
+      return data.keys().hasAll(['uid', 'dateKey', 'count', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'dateKey', 'count', 'updatedAt']) &&
+      data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+      data.dateKey is string && data.dateKey == dateKey && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+      data.count is int && data.count >= 1 && data.count <= 500 &&
+      data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // Study Library Resources (strictly admin-only while sitePrivateMode is true)
+    match /resources/{resourceId} {
+      allow get: if isValidId(resourceId) && (isAdmin() || (isSitePublic() && existing().published == true));
+      allow list: if isAdmin() || (isSitePublic() && resource.data.published == true);
+
+      allow create: if isValidId(resourceId)
+        && isValidResource(incoming())
+        && isAdmin()
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().downloadCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(resourceId)
+        && isValidResource(incoming())
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Authorized admin edits resource metadata or publishes/unpublishes
+          (isAdmin()
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'slug', 'subject', 'semester', 'category', 'description',
+              'fileName', 'fileSize', 'fileUrl', 'storagePath', 'published', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Public student increments download counter by exactly +1 on a published resource when site is public
+          (isSitePublic()
+            && existing().published == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount'])
+            && incoming().downloadCount == existing().downloadCount + 1)
+        );
+
+      allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    // Student Requests for Missing Notes
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(requestId)
+        && isValidNoteRequest(incoming())
+        && (isSitePublic() || isAdmin())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (!isSignedIn() && incoming().requesterUid == 'guest') ||
+          (isVerified() && incoming().requesterUid == request.auth.uid)
+        );
+
+      allow update: if isValidId(requestId)
+        && isValidNoteRequest(incoming())
+        && (existing().status == 'pending' || isAdmin())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Global Non-PII Platform Config (daily AI limit, active Gemini model)
+    match /config/{configId} {
+      allow get: if isValidId(configId) && configId == 'platform';
+      allow list: if false;
+
+      allow create: if isValidId(configId)
+        && configId == 'platform'
+        && isValidPlatformConfig(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(configId)
+        && configId == 'platform'
+        && isValidPlatformConfig(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dailyAiLimit', 'geminiModel', 'aiEnabled', 'sitePrivateMode', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // Private User Profiles (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'preferredLanguage', 'preferredSemester', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Private Saved AI History Subcollection (Master Gate checks parent user doc)
+      match /ai_history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(historyId)
+          && isOwner(userId)
+          && isVerified()
+          && isValidAiHistory(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(historyId) && isOwner(userId);
+      }
+
+      // Private Saved Flashcard Decks Subcollection
+      match /flashcards/{deckId} {
+        allow get: if isValidId(userId) && isValidId(deckId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(deckId)
+          && isOwner(userId)
+          && isVerified()
+          && isValidFlashcardDeck(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(deckId)
+          && isOwner(userId)
+          && isVerified()
+          && isValidFlashcardDeck(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['masteredCount', 'title', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(deckId) && isOwner(userId);
+      }
+
+      // Per-User Daily AI Usage Log
+      match /ai_usage/{dateKey} {
+        allow get: if isValidId(userId) && isValidId(dateKey) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.uid == request.auth.uid) || isAdmin());
+
+        allow create: if isValidId(userId)
+          && isValidId(dateKey)
+          && isOwner(userId)
+          && isVerified()
+          && isValidAiUsage(incoming(), userId, dateKey)
+          && incoming().count == 1
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(dateKey)
+          && isOwner(userId)
+          && isVerified()
+          && isValidAiUsage(incoming(), userId, dateKey)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().count == existing().count + 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(dateKey) && isAdmin();
+      }
+    }
+  }
+}

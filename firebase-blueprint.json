@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "Resource": {
+      "title": "Study Resource",
+      "description": "Published or draft academic PDF resource (notes, PYQs, practical files, assignments, study materials, important questions).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160, "description": "Display title of the resource." },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 180, "pattern": "^[a-z0-9-]+$", "description": "SEO-friendly URL slug." },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 100, "description": "Academic subject name." },
+        "semester": { "type": "integer", "description": "Semester number from 1 to 8." },
+        "category": {
+          "type": "string",
+          "enum": ["notes", "pyqs", "practical-files", "assignments", "study-materials", "important-questions"],
+          "description": "Resource category."
+        },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1200, "description": "Short summary of the PDF contents." },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Original PDF file name." },
+        "fileSize": { "type": "integer", "description": "PDF file size in bytes." },
+        "fileUrl": { "type": "string", "minLength": 1, "maxLength": 500, "description": "URL for previewing/downloading the PDF." },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Storage identifier for the uploaded PDF." },
+        "published": { "type": "boolean", "description": "Whether the resource is publicly visible." },
+        "downloadCount": { "type": "integer", "description": "Actual tracked download counter." },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "description": "UID of the owner who uploaded the resource." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "title",
+        "slug",
+        "subject",
+        "semester",
+        "category",
+        "description",
+        "fileName",
+        "fileSize",
+        "fileUrl",
+        "storagePath",
+        "published",
+        "downloadCount",
+        "uploadedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NoteRequest": {
+      "title": "Student Note Request",
+      "description": "Request submitted by a student for missing notes, PYQs, or study materials.",
+      "type": "object",
+      "properties": {
+        "studentName": { "type": "string", "minLength": 0, "maxLength": 80, "description": "Optional student name." },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120, "description": "Requested subject name." },
+        "semester": { "type": "integer", "description": "Requested semester from 1 to 8." },
+        "topic": { "type": "string", "minLength": 3, "maxLength": 200, "description": "Required topic or unit." },
+        "message": { "type": "string", "minLength": 0, "maxLength": 1000, "description": "Optional extra details." },
+        "status": { "type": "string", "enum": ["pending", "fulfilled", "dismissed"], "description": "Fulfillment workflow status." },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Authenticated UID or guest marker." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of submission." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of status update." }
+      },
+      "required": ["studentName", "subject", "semester", "topic", "message", "status", "requesterUid", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "Platform Configuration",
+      "description": "Owner-managed platform settings for Gemini AI usage limits and model selection.",
+      "type": "object",
+      "properties": {
+        "dailyAiLimit": { "type": "integer", "description": "Maximum AI requests per user per day (1-500)." },
+        "geminiModel": { "type": "string", "enum": ["auto", "gemini-4-hydrogen", "gemini-3.5-flash-lite"], "description": "Active Gemini model ID or automatic per-tool routing." },
+        "aiEnabled": { "type": "boolean", "description": "Global toggle for PandaSync AI tools." },
+        "sitePrivateMode": { "type": "boolean", "description": "When true, only the authorized owner can open the website and read study resources." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last config change." }
+      },
+      "required": ["dailyAiLimit", "geminiModel", "aiEnabled", "sitePrivateMode", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Authorized administrator registry entry.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160, "description": "Verified admin email." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private authenticated student profile and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Firebase Auth UID." },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 120, "description": "User display name." },
+        "email": { "type": "string", "format": "email", "maxLength": 160, "description": "User email address (private PII)." },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500, "description": "Google profile avatar URL." },
+        "preferredLanguage": { "type": "string", "enum": ["english", "hinglish"], "description": "Preferred AI study language." },
+        "preferredSemester": { "type": "integer", "description": "Preferred semester filter (1-8)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account profile creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp." }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "preferredLanguage", "preferredSemester", "createdAt", "updatedAt"]
+    },
+    "AiHistoryEntry": {
+      "title": "Saved AI Study Entry",
+      "description": "Saved Gemini AI study output or conversation belonging to a specific user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner user UID." },
+        "tool": {
+          "type": "string",
+          "enum": [
+            "pdf-summarizer",
+            "chat-pdf",
+            "notes-maker",
+            "quiz-generator",
+            "flashcards",
+            "study-tutor",
+            "answer-writer",
+            "important-questions",
+            "revision-mode",
+            "translator",
+            "doubt-solver"
+          ],
+          "description": "PandaSync AI tool identifier."
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Short entry title." },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Student input prompt." },
+        "response": { "type": "string", "minLength": 1, "maxLength": 40000, "description": "Generated Gemini AI response." },
+        "resourceId": { "type": "string", "minLength": 0, "maxLength": 128, "description": "Optional linked study resource ID." },
+        "resourceTitle": { "type": "string", "minLength": 0, "maxLength": 160, "description": "Optional linked resource title." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." }
+      },
+      "required": ["uid", "tool", "title", "prompt", "response", "resourceId", "resourceTitle", "createdAt"]
+    },
+    "FlashcardDeck": {
+      "title": "Saved Flashcard Deck",
+      "description": "AI-generated flashcard deck saved by a student for active practice.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner user UID." },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Deck title." },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Academic topic." },
+        "cards": { "type": "array", "description": "Bounded list (1-30) of question/answer flashcard objects." },
+        "masteredCount": { "type": "integer", "description": "Count of cards marked mastered (0-30)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["uid", "title", "topic", "cards", "masteredCount", "createdAt", "updatedAt"]
+    },
+    "AiUsageDay": {
+      "title": "Daily AI Usage Record",
+      "description": "Per-user daily AI request counter keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Owner user UID." },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10, "description": "UTC date key YYYY-MM-DD." },
+        "count": { "type": "integer", "description": "Daily request count." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["uid", "dateKey", "count", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/Resource" },
+      "description": "Study library resources (published visible to all; drafts and mutations restricted to authorized admin)."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/NoteRequest" },
+      "description": "Student material requests (students can submit; only authorized admin can view/manage)."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration (public read for non-PII settings; admin-only write)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized administrator registry (admin-only)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences (strictly owner or admin)."
+    },
+    "/users/{userId}/ai_history/{historyId}": {
+      "schema": { "$ref": "#/entities/AiHistoryEntry" },
+      "description": "Private saved Gemini AI study conversations and outputs."
+    },
+    "/users/{userId}/flashcards/{deckId}": {
+      "schema": { "$ref": "#/entities/FlashcardDeck" },
+      "description": "Private saved flashcard decks for practice mode."
+    },
+    "/users/{userId}/ai_usage/{dateKey}": {
+      "schema": { "$ref": "#/entities/AiUsageDay" },
+      "description": "Per-user daily AI usage quota log."
+    }
+  }
+}

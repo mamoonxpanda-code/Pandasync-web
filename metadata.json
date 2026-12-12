@@ -1,0 +1,6 @@
+{
+  "name": "PandaSync",
+  "description": "Your Smart Learning Universe — academic resource library for semester notes, PYQs, practical files, and Gemini AI study tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
